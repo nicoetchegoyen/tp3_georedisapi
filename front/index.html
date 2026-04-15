@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Turismo GeoRedis - TP3</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { font-family: sans-serif; background: #f4f7f6; margin: 0; padding: 20px; }
+        .container { display: flex; gap: 20px; max-width: 1200px; margin: auto; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); width: 350px; }
+        #map { height: 600px; width: 100%; border-radius: 8px; flex-grow: 1; }
+        input, select, button { width: 100%; padding: 10px; margin-top: 8px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        .btn-search { background: #28a745; }
+        .btn-search:hover { background: #218838; }
+        small { color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="panel">
+            <h2>Puntos de Interés</h2>
+            
+            <h3>1. Agregar Lugar</h3>
+            <small>Haz clic en el mapa para autocompletar coordenadas.</small>
+            <select id="grupo">
+                <option value="cervecerias">Cervecerías artesanales</option>
+                <option value="universidades">Universidades</option>
+                <option value="farmacias">Farmacias</option>
+                <option value="emergencias">Centros de emergencia</option>
+                <option value="supermercados">Supermercados</option>
+            </select>
+            <input type="text" id="nombre" placeholder="Nombre del lugar (Ej: Farmacia Del Pueblo)">
+            <input type="number" id="lat" placeholder="Latitud" step="any">
+            <input type="number" id="lon" placeholder="Longitud" step="any">
+            <button onclick="agregarLugar()">Guardar Lugar</button>
+
+            <hr>
+
+            <h3>2. Explorar (Radio 5km)</h3>
+            <button class="btn-search" onclick="buscarTodosCercanos()">Buscar Todos los Grupos</button>
+            <p id="status-busqueda"></p>
+        </div>
+
+        <div id="map"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>// Ubicación central del usuario (Ej: Plaza Ramírez)
+const latUser = -32.4802, lonUser = -58.2338;
+const map = L.map('map').setView([latUser, lonUser], 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+// Marcador del usuario en rojo o distintivo
+L.marker([latUser, lonUser]).addTo(map).bindPopup('<b>Tú estás aquí</b>').openPopup();
+
+// Autocompletar coordenadas al hacer clic en el mapa
+map.on('click', function(e) {
+    document.getElementById('lat').value = e.latlng.lat.toFixed(6);
+    document.getElementById('lon').value = e.latlng.lng.toFixed(6);
+});
+
+// Array para guardar y limpiar marcadores de lugares encontrados
+let marcadores = [];
+
+async function agregarLugar() {
+    const data = {
+        grupo: document.getElementById('grupo').value,
+        nombre: document.getElementById('nombre').value,
+        lat: parseFloat(document.getElementById('lat').value),
+        lon: parseFloat(document.getElementById('lon').value)
+    };
+
+    if(!data.nombre || isNaN(data.lat)) return alert("Completa todos los campos primero (haz clic en el mapa para las coordenadas)");
+
+    await fetch('http://localhost:5000/api/lugares', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    });
+    alert(`¡${data.nombre} guardado en la base de datos Redis!`);
+    document.getElementById('nombre').value = '';
+}
+
+async function buscarTodosCercanos() {
+    // 1. Limpiar mapa de marcadores anteriores
+    marcadores.forEach(m => map.removeLayer(m));
+    marcadores = [];
+    
+    const grupos = ['cervecerias', 'universidades', 'farmacias', 'emergencias', 'supermercados'];
+    let htmlLista = "<b>Lugares encontrados a 5km:</b><br>";
+    document.getElementById('status-busqueda').innerHTML = "Buscando en Redis...";
+
+    let totalEncontrados = 0;
+
+    // 2. Iterar sobre todos los grupos para buscarlos
+    for (const grupo of grupos) {
+        try {
+            const res = await fetch(`http://localhost:5000/api/lugares/cercanos?grupo=${grupo}&lat=${latUser}&lon=${lonUser}`);
+            const lugares = await res.json();
+            
+            if(lugares.length > 0) {
+                htmlLista += `<h4 style="margin: 10px 0 5px 0; color: #333;">${grupo.toUpperCase()}</h4><ul style="margin:0; padding-left: 20px;">`;
+                
+                lugares.forEach(l => {
+                    totalEncontrados++;
+                    
+                    // A) DIBUJAR EN EL MAPA CON LAS COORDENADAS DE REDIS
+                    const marker = L.marker([l.lat, l.lon]).addTo(map)
+                        .bindPopup(`<b>${l.nombre}</b><br>Cat: ${grupo}`);
+                    marcadores.push(marker);
+
+                    // B) CREAR EL ELEMENTO DE LA LISTA CON EL BOTÓN
+                    htmlLista += `<li style="margin-bottom: 5px;">
+                        ${l.nombre} 
+                        <button onclick="calcularDistExacta('${grupo}', '${l.nombre}')" style="padding: 4px; font-size: 11px; width: auto; margin-left: 10px; background-color: #17a2b8;">Distancia Exacta</button>
+                    </li>`;
+                });
+                htmlLista += `</ul>`;
+            }
+        } catch (error) {
+            console.error("Error buscando en grupo:", grupo, error);
+        }
+    }
+    
+    // Mostrar resultados o mensaje de vacío
+    if (totalEncontrados === 0) {
+         document.getElementById('status-busqueda').innerHTML = "No se encontraron lugares en un radio de 5km.";
+    } else {
+         document.getElementById('status-busqueda').innerHTML = htmlLista;
+    }
+}
+
+// PUNTO 4: Calcular distancia contra la BD y mostrarla
+async function calcularDistExacta(grupo, nombreLugar) {
+    try {
+        const res = await fetch('http://localhost:5000/api/distancia', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                grupo: grupo,
+                lugar: nombreLugar,
+                lat_user: latUser,
+                lon_user: lonUser
+            })
+        });
+        
+        const data = await res.json();
+        
+        if (data.error) {
+            alert(`Error: ${data.error}`);
+        } else {
+            // Mostramos la alerta calculada estrictamente en el backend
+            alert(`📍 Distancia Calculada por Redis (GEODIST):\n\nDesde Tu Ubicación hasta "${nombreLugar}" hay exactamente:\n\n👉 ${parseFloat(data.distancia_km).toFixed(4)} Kilómetros.`);
+        }
+    } catch (error) {
+        alert("Hubo un error de conexión al calcular la distancia.");
+        console.error(error);
+    }
+}
+    </script>
+</body>
+</html>

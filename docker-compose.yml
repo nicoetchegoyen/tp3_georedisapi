@@ -1,0 +1,26 @@
+version: "3.8"
+services:  
+  api-redis:
+    build: 
+      context: ./api_local
+    container_name: api_v1
+    ports: 
+      - '5001:5000'
+    volumes: 
+      - ./api_local:/api
+    depends_on:
+      - redis-db
+
+  redis-db:
+    container_name: redis_api_v1
+    image: redis:alpine
+    ports:
+      - '6380:6379'
+
+  frontend:
+    container_name: front_api_v1
+    image: nginx:alpine
+    ports:
+      - '8080:80'
+    volumes:
+      - ./front:/usr/share/nginx/html
