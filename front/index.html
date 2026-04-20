@@ -53,7 +53,7 @@ const map = L.map('map').setView([latUser, lonUser], 14);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
 
 // Marcador del usuario en rojo o distintivo
-L.marker([latUser, lonUser]).addTo(map).bindPopup('<b>Tú estás aquí</b>').openPopup();
+L.marker([latUser, lonUser]).addTo(map).bindPopup('<b>Estas aca</b>').openPopup();
 
 // Autocompletar coordenadas al hacer clic en el mapa
 map.on('click', function(e) {
@@ -74,7 +74,7 @@ async function agregarLugar() {
 
     if(!data.nombre || isNaN(data.lat)) return alert("Completa todos los campos primero (haz clic en el mapa para las coordenadas)");
 
-    await fetch('http://localhost:5000/api/lugares', {
+    await fetch('http://localhost:5001/api/lugares', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(data)
@@ -85,8 +85,8 @@ async function agregarLugar() {
 
 async function buscarTodosCercanos() {
     // 1. Limpiar mapa de marcadores anteriores
-    marcadores.forEach(m => map.removeLayer(m));
-    marcadores = [];
+    // marcadores.forEach(m => map.removeLayer(m));
+    // marcadores = [];
     
     const grupos = ['cervecerias', 'universidades', 'farmacias', 'emergencias', 'supermercados'];
     let htmlLista = "<b>Lugares encontrados a 5km:</b><br>";
@@ -97,7 +97,7 @@ async function buscarTodosCercanos() {
     // 2. Iterar sobre todos los grupos para buscarlos
     for (const grupo of grupos) {
         try {
-            const res = await fetch(`http://localhost:5000/api/lugares/cercanos?grupo=${grupo}&lat=${latUser}&lon=${lonUser}`);
+            const res = await fetch(`http://localhost:5001/api/lugares/cercanos?grupo=${grupo}&lat=${latUser}&lon=${lonUser}`);
             const lugares = await res.json();
             
             if(lugares.length > 0) {
@@ -135,7 +135,7 @@ async function buscarTodosCercanos() {
 // PUNTO 4: Calcular distancia contra la BD y mostrarla
 async function calcularDistExacta(grupo, nombreLugar) {
     try {
-        const res = await fetch('http://localhost:5000/api/distancia', {
+        const res = await fetch('http://localhost:5001/api/distancia', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
